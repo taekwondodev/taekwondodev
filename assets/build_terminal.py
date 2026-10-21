@@ -72,8 +72,11 @@ def prompt(y, cmd, t0):
     x = X0 + 2 * CW
     steps = [(t0 + i / CPS, round(i * CW, 1)) for i in range(n + 1)]
     end = steps[-1][0]
+    # The clip window slides right instead of growing from width 0: Safari
+    # ignores an empty clipPath and would show the whole command up front.
+    full = round(n * CW, 1)
     svg = f"""
-<clipPath id="{cid}"><rect x="{x}" y="{y - 18}" height="26" width="0">{anim("width", steps, "discrete")}</rect></clipPath>
+<clipPath id="{cid}"><rect x="{x - full}" y="{y - 18}" height="26" width="{full}">{anim("x", [(t, round(x - full + w, 1)) for t, w in steps], "discrete")}</rect></clipPath>
 {text(X0, y, span("❯", GREEN), t0 - 0.6)}
 <text x="{x}" y="{y}" fill="{WHITE}" font-size="16" textLength="{n * CW:.1f}" lengthAdjust="spacing" clip-path="url(#{cid})">{escape(cmd)}</text>
 <rect y="{y - 14}" width="9" height="18" fill="{FG}" opacity="0">
@@ -97,8 +100,9 @@ def bar(x, y, t0, t1, width=200):
 
 
 def draw(d, t0, t1, stroke, width=4, extra=""):
-    """Stroke a path progressively between t0 and t1."""
-    dash = anim("stroke-dashoffset", [(t0, 1), (t1, 0)])
+    """Stroke a path progressively between t0 and t1. Hidden until t0, since
+    Safari paints the zero-length dash as a dot with round caps."""
+    dash = anim("stroke-dashoffset", [(t0, 1), (t1, 0)]) + anim("opacity", [(0, 0), (t0, 1)], "discrete")
     return (
         f'<path d="{d}" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1" fill="none" '
         f'stroke="{stroke}" stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round" {extra}>{dash}</path>'
@@ -214,8 +218,8 @@ def scene_stack(T):
     body += text(X0 + 16, 268, escape("and dev: my terminal-first agent distro on Pi."), end2 + 0.4)
     body += text(X0, 306, span("❯", GREEN), end2 + 1.0)
     body += (
-        f'<rect x="{X0 + 2 * CW}" y="292" width="9" height="18" fill="{FG}" opacity="0">'
-        f'<animate attributeName="opacity" values="0.8;0.8;0;0" keyTimes="0;0.5;0.5;1" calcMode="discrete" dur="1s" repeatCount="indefinite"/></rect>'
+        f'<g opacity="0">{show(end2 + 1.0)}<rect x="{X0 + 2 * CW}" y="292" width="9" height="18" fill="{FG}" opacity="0">'
+        f'<animate attributeName="opacity" values="0.8;0.8;0;0" keyTimes="0;0.5;0.5;1" calcMode="discrete" dur="1s" repeatCount="indefinite"/></rect></g>'
     )
     return scene(T, LOOP - 0.3, body), LOOP
 
