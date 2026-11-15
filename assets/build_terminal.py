@@ -78,8 +78,12 @@ def anim(attr, frames, mode="linear", tag="animate", extra=""):
 
 def eased(attr, frames, tag="animate", extra=""):
     """Like anim(), but each change eases out over its own interval: frames are
-    (t, value) and a value change between two frames uses the strong ease-out."""
+    (t, value) and a value change between two frames uses the strong ease-out.
+    Frames sharing a time are spread by a millisecond, as a spline needs an interval."""
     frames = list(frames)
+    for i in range(1, len(frames)):
+        if frames[i][0] <= frames[i - 1][0]:
+            frames[i] = (frames[i - 1][0] + 0.001, frames[i][1])
     if frames[0][0] > 0:
         frames.insert(0, (0, frames[0][1]))
     if frames[-1][0] < LOOP:
@@ -107,6 +111,17 @@ def vis(t0, t1=None):
 
 def gate(t0, t1, body):
     return f'<g opacity="0">{vis(t0, t1)}{body}</g>'
+
+
+def fade(t0, t1, body, dur=0.22, out=0.15, rise=0):
+    """Enter at t0 with an ease-out fade, rising `rise` px into place; leave faster at t1."""
+    frames = [(0, 0), (t0, 0), (t0 + dur, 1)]
+    if t1 is not None:
+        frames += [(t1, 1), (t1 + out, 0)]
+    if rise:
+        move = eased("transform", [(t0, f"0 {rise}"), (t0 + dur, "0 0")], tag="animateTransform", extra='type="translate" ')
+        body = f"<g>{move}{body}</g>"
+    return f'<g opacity="0">{eased("opacity", frames)}{body}</g>'
 
 
 def cycle(frames, period):
@@ -284,7 +299,7 @@ def working(p):
 
 # ---------------------------------------------------------------- the shell
 
-def powerline(row, t_show, t_hide):
+def powerline(row):
     """The starship prompt: os, directory and git segments, then ❯ on the next line."""
     y0, h = top(row) + 1, RH - 2
     segs = [("#a3aed2", None, 3), ("#769ff0", ("~/Developer/taekwondodev", "#e3e5e5", 1), 26), ("#394260", ("main", "#769ff0", 3), 8)]
@@ -315,15 +330,13 @@ def powerline(row, t_show, t_hide):
             f'<rect x="{x}" y="{y0}" width="{h / 2 + 1}" height="{h}" fill="{nxt}"/>'
             f'<path d="M{x} {y0} l{h / 2} {h / 2} l{-h / 2} {h / 2} Z" fill="{bg}"/>'
         )
-    return gate(t_show, t_hide, out)
+    return out
 
 
 def shell(p):
     hide = p["tui"]
-    out = powerline(0, 0, hide)
-    out += gate(0, hide, cell(0, 2, "❯", PINE, 700))
-    out += typed(2, 2, "dev", p["shell_cmd"], hide=hide)
-    return gate(0, hide, out)
+    out = powerline(0) + cell(0, 2, "❯", PINE, 700) + typed(2, 2, "dev", p["shell_cmd"])
+    return fade(0, hide, out, dur=0.3, out=0.12)
 
 
 # ---------------------------------------------------------------- dev-header
@@ -344,7 +357,7 @@ def header(t0):
             break
         fitted.append((s, st))
     out += spans(indent, 2, fitted)
-    return gate(t0, None, out)
+    return fade(t0, None, out, dur=0.3, rise=6)
 
 
 # ---------------------------------------------------------------- transcript
@@ -358,35 +371,37 @@ def transcript(p):
     for turn in p["turns"]:
         r = rows_used + 1  # spacer, then the user message: one padded row each side
         q = turn["q"]
-        body += gate(turn["enter"], None,
+        body += fade(turn["enter"], None,
                      f'<rect x="{cx(0)}" y="{top(r)}" width="{COLS * CW}" height="{3 * RH}" fill="{SURFACE}"/>'
-                     + cell(1, r + 1, q, TEXT))
+                     + cell(1, r + 1, q, TEXT), rise=8)
         rows_used = r + 3
         content.append((turn["enter"], rows_used))
         reply_top = rows_used  # assistant spacer row, then the lines
         n = len(turn["reply"])
-        body += gate(turn["settle"], None,
-                     f'<rect x="{cx(0)}" y="{top(reply_top)}" width="{COLS * CW}" height="{(n + 1) * RH}" fill="{REPLY_BG}"/>')
+        body += fade(turn["settle"], None,
+                     f'<rect x="{cx(0)}" y="{top(reply_top)}" width="{COLS * CW}" height="{(n + 1) * RH}" fill="{REPLY_BG}"/>', dur=0.3)
         for i, (parts, t) in enumerate(zip(turn["reply"], turn["lines"])):
             assert width(parts) <= COLS - 2, (width(parts), parts)
-            body += gate(t, None, spans(1, reply_top + 1 + i, parts))
+            body += fade(t, None, spans(1, reply_top + 1 + i, parts), dur=0.2, rise=4)
             content.append((t, reply_top + 2 + i))
         rows_used = reply_top + 1 + n
 
     def view(t):
         return VIEW_WORKING if any(a <= t < b for a, b in working(p)) else VIEW_IDLE
 
-    # Each change eases over 0.2 s; one arriving mid-ease starts when the previous ends,
-    # keeping keyTimes monotonic (SMIL drops the whole animation otherwise).
+    # Each change eases over 0.25 s. One arriving mid-ease retargets that ease and
+    # extends it, so the scroll keeps up with streamed lines instead of queueing behind.
     events = sorted({t for t, _ in content} | {b for _, b in working(p)})
     frames, last, free = [], 0, 0.0
     for t in events:
         used = max(r for tc, r in content if tc <= t)
         scroll = max(0, used - view(t))
         if scroll != last:
-            start = max(t, free)
-            frames += [(start, f"0 {-last * RH}"), (start + 0.2, f"0 {-scroll * RH}")]
-            last, free = scroll, start + 0.2
+            if t < free:
+                frames[-1] = (t + 0.25, f"0 {-scroll * RH}")
+            else:
+                frames += [(t, f"0 {-last * RH}"), (t + 0.25, f"0 {-scroll * RH}")]
+            last, free = scroll, t + 0.25
     clip = f'<clipPath id="view"><rect x="0" y="{top(0)}" width="{WIN_W}" height="{VIEW_IDLE * RH}"/></clipPath>'
     move = eased("transform", frames or [(0, "0 0")], tag="animateTransform", extra='type="translate" ')
     return clip + f'<g clip-path="url(#view)"><g>{move}{body}</g></g>'
@@ -569,7 +584,7 @@ def hush_band(p):
     wall = figure(lambda c: (c["wall"][0], c["ground"]), lambda c: c["wall"][1], None, "wb", "wa")
     eve = figure(lambda c: (c["eve"][0], c["eve"][1]), lambda c: c["eve"][2], lambda c: c["eve"][3], "eb", "ea")
 
-    show = anim("opacity", [(0, 0)] + [f for a, b in periods for f in ((a, 1), (b, 0))], "discrete")
+    show = eased("opacity", [(0, 0)] + [f for a, b in periods for f in ((a, 0), (a + 0.25, 1), (b, 1), (b + 0.12, 0))])
     # A clipPath rather than a nested <svg>: Chrome gives a nested <svg> its own timeline.
     defs += f'<clipPath id="band"><rect width="{bw}" height="{bh}"/></clipPath>'
     return defs, (f'<g opacity="0" transform="translate({x0} {y0})">{show}'
@@ -627,18 +642,20 @@ def subagents(p):
         for i, (title, task, start, done, turns_n) in enumerate(turn["children"]):
             row = LIST[i]
             spinner = cycle([cell(0, row, ch, IRIS) for ch in "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"], 1.0)
-            out += gate(start, done, spinner + cell(3, row, title, IRIS, 700))
-            out += gate(done, until, cell(0, row, "✓", FOAM) + cell(3, row, title, SUBTLE, 700))
-            out += gate(start, until, cell(13, row, task, SUBTLE))
+            # Running crossfades to done; the whole row fades in on start and out on `until`.
+            body = fade(start, done, spinner + cell(3, row, title, IRIS, 700), dur=0, out=0.2)
+            body += fade(done, None, cell(0, row, "✓", FOAM) + cell(3, row, title, SUBTLE, 700), dur=0.2)
+            body += cell(13, row, task, SUBTLE)
             secs = math.ceil(done - start)
             for sec in range(secs + 1):
                 t0 = start + sec
-                t1 = min(start + sec + 1, done) if sec < secs else until
+                t1 = min(start + sec + 1, done) if sec < secs else None
                 if t0 > done and sec < secs:
                     break
                 n = max(1, round(turns_n * min(sec, done - start) / (done - start)))
                 right = f"sonnet-5-5 · ↻ {n} · {12 if sec else 4}% · 0m {sec:02d}s"
-                out += gate(t0 if sec < secs else done, t1, cell(COLS - len(right), row, right, SUBTLE))
+                body += gate(t0 if sec < secs else done, t1, cell(COLS - len(right), row, right, SUBTLE))
+            out += fade(start, until, body, dur=0.2, rise=4)
     return out
 
 
@@ -706,31 +723,33 @@ def hud(p):
                 col -= 3
                 body += icon_brain(col, HUD2)
             col -= 3
-        out += gate(start, end, body)
         if clock_col is not None:  # the cache clock counts down once a second
             stop = end if end is not None else LOOP
             sec = 0
             while start + sec < stop:
                 left_s = 300 - sec
-                out += gate(start + sec, min(start + sec + 1, stop) if start + sec + 1 < stop else end,
-                            cell(clock_col, HUD2, f"{left_s // 60}:{left_s % 60:02d}", SUBTLE))
+                last = start + sec + 1 >= stop
+                body += gate(start + sec, None if last else start + sec + 1,
+                             cell(clock_col, HUD2, f"{left_s // 60}:{left_s % 60:02d}", SUBTLE))
                 sec += 1
+        # Values change in place: the old ones leave before the new ones arrive, so they never overlap.
+        out += fade(start + 0.08, end, body, dur=0.22, out=0.08)
     return out
 
 
 def title_bar(p):
     """Rex's title: the shell's directory, then terminal-status-title's `<status> | name`."""
     mid = WIN_W / 2
-    out = (f'<text x="{mid}" y="22" fill="{SUBTLE}" font-size="12" text-anchor="middle" opacity="0">'
-           f'{vis(0, p["tui"])}~/Developer/taekwondodev</text>')
-    name = lambda t0, t1: gate(t0, t1, f'<text x="{mid - 34}" y="22" fill="{SUBTLE}" font-size="12">| taekwondodev</text>')
+    out = fade(0, p["tui"], f'<text x="{mid}" y="22" fill="{SUBTLE}" font-size="12" text-anchor="middle">'
+               '~/Developer/taekwondodev</text>', dur=0.3, out=0.12)
+    name = lambda t0, t1: fade(t0, t1, f'<text x="{mid - 34}" y="22" fill="{SUBTLE}" font-size="12">| taekwondodev</text>')
     out += name(p["tui"], None)
-    glyph = lambda t0, t1, ch, color: gate(t0, t1, f'<text x="{mid - 50}" y="22" fill="{color}" font-size="12">{ch}</text>')
+    glyph = lambda t0, t1, ch, color: fade(t0, t1, f'<text x="{mid - 50}" y="22" fill="{color}" font-size="12">{ch}</text>')
     out += glyph(p["tui"], p["turns"][0]["enter"], "○", SUBTLE)
     for k, (a, b) in enumerate(working(p)):
         nxt = p["turns"][k + 1]["enter"] if k + 1 < len(p["turns"]) else None
         spin = cycle([f'<text x="{mid - 50}" y="22" fill="{IRIS}" font-size="12">{ch}</text>' for ch in "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"], 1.2)
-        out += gate(a, b, spin)
+        out += fade(a, b, spin, dur=0.15, out=0.12)
         out += glyph(b, nxt, "✓", FOAM)
     return out
 
@@ -842,9 +861,8 @@ def build():
     band_defs, band = hush_band(p)
     tui_hide = LOOP - 0.45
     tui = transcript(p) + band + editor(p) + subagents(p) + hud(p)
-    # Instant on launch, as a terminal; a short fade at the end hands the loop back to the shell.
-    fade = anim("opacity", [(p["tui"], 0), (p["tui"], 1), (tui_hide, 1), (tui_hide + 0.4, 0)])
-    tui = f'<g opacity="0">{fade}{tui}</g>'
+    # Eases in on launch; a slower fade at the end hands the loop back to the shell.
+    tui = fade(p["tui"], tui_hide, tui, dur=0.25, out=0.4)
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="{FONT}" font-size="{FS}" xml:space="preserve" role="img" aria-labelledby="title">
 <title id="title">Wall-E opens dev, Davide Galdiero's agent distro, and asks it about him: cloud security, orbit, dev, lavagna, DevSecOps gates and stack</title>
 <defs>
