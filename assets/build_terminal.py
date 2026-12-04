@@ -231,20 +231,25 @@ QUESTIONS = [
     ("what is he building?", [
         [("Building now", "h")],
         [],
-        [("- ", "li"), ("orbit", "b"), (" — ephemeral sandboxes as an OpenStack service, gone on delete", "t")],
         [("- ", "li"), ("dev", "b"), (" — me: profiles, background work, safe parallel sessions", "t")],
+        [("- ", "li"), ("rs-auth", "b"), (" — passkey SSO in Rust: OAuth 2.1, OIDC, post-quantum JWKS", "t")],
+        [("- ", "li"), ("orbit", "b"), (" — ephemeral OpenStack sandboxes, gone on delete ", "t"), ("(university)", "m")],
         [("- ", "li"), ("lavagna", "b"), (" — browser rounds for agent conversations", "t")],
-        [("- ", "li"), ("dev-hush", "c"), (", ", "t"), ("dev-footer", "c"), (", ", "t"), ("dev-header", "c"),
-         (" — the scene, HUD and header you see", "t")],
-    ], [("reader", "orbit readme", 2.6, 9), ("reader", "lavagna readme", 2.1, 7)]),
+        [("- ", "li"), ("dev-hush", "c"), (", ", "t"), ("dev-footer", "c"), (", ", "t"), ("dev-header", "c"), (", ", "t"),
+         ("terminal-status-title", "c")],
+        [("  the scene, HUD, header and title you see", "t")],
+    ], [("reader", "rs-auth readme", 2.6, 9), ("reader", "orbit readme", 2.1, 7)]),
     ("how does he ship?", [
-        [("Through security gates. Every push to ", "t"), ("DietiEstate25Backend", "b"), (" runs:", "t")],
+        [("Through security gates. Every push to ", "t"), ("rs-auth", "b"), (" runs:", "t")],
         [],
-        [("  ", "t"), ("secrets  ", "g"), (" GitGuardian           ", "t"), ("SAST ", "g"), (" SonarCloud + Semgrep", "t")],
-        [("  ", "t"), ("SCA      ", "g"), (" Snyk                  ", "t"), ("DAST ", "g"), (" OWASP ZAP", "t")],
-        [("  ", "t"), ("container", "g"), (" Trivy                 ", "t"), ("deps ", "g"), (" Dependabot", "t")],
+        [("  ", "t"), ("secrets  ", "g"), (" gitleaks              ", "t"), ("SAST ", "g"), (" SonarCloud", "t")],
+        [("  ", "t"), ("SCA      ", "g"), (" cargo-deny            ", "t"), ("CI   ", "g"), (" zizmor", "t")],
+        [("  ", "t"), ("container", "g"), (" Trivy config + image", "t")],
         [],
-        [("✓ 6/6 gates green", "ok"), (" → docker push → deploy to kind", "m")],
+        [("✓ 5/5 gates green", "ok"), (" → publish to GHCR → attest", "m")],
+        [],
+        [("His university Spring Boot API ", "t"), ("DietiEstate25Backend", "b"), (" ships the same way:", "t")],
+        [("  GitGuardian · SonarCloud + Semgrep · Snyk · OWASP ZAP · Trivy → Docker Hub", "m")],
     ], None),
     ("what's his stack?", [
         [("- ", "li"), ("languages", "b"), ("  Java · Python · Rust · Go · TypeScript · Swift", "t")],
@@ -347,7 +352,7 @@ def header(t0):
     size = 8 * CW  # maxWidthCells 8 within maxHeightCells 4: the square fits the width
     out = f'<image x="{cx(0)}" y="{top(0) + (4 * RH - size) / 2}" width="{size}" height="{size}" href="data:image/png;base64,{data}"/>'
     indent = 10
-    out += spans(indent, 1, [("dev", "acc"), (" general", "m"), (" · Pi 1.5.2", "d")])
+    out += spans(indent, 1, [("dev", "acc"), (" general", "c"), (" · Pi 1.8.0", "d")])
     hints = [("escape", "d"), (" interrupt", "m"), (" · ", "m"), ("ctrl+c/ctrl+d", "d"), (" clear/exit", "m"),
              (" · ", "m"), ("/", "d"), (" commands", "m"), (" · ", "m"), ("!", "d"), (" bash", "m")]
     room, fitted = COLS - indent, []
@@ -864,7 +869,7 @@ def build():
     # Eases in on launch; a slower fade at the end hands the loop back to the shell.
     tui = fade(p["tui"], tui_hide, tui, dur=0.25, out=0.4)
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="{FONT}" font-size="{FS}" xml:space="preserve" role="img" aria-labelledby="title">
-<title id="title">Wall-E opens dev, Davide Galdiero's agent distro, and asks it about him: cloud security, orbit, dev, lavagna, DevSecOps gates and stack</title>
+<title id="title">Wall-E opens dev, Davide Galdiero's agent distro, and asks it about him: cloud security, dev, rs-auth, orbit, lavagna, security gates and stack</title>
 <defs>
   <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity="0.35"/></filter>
   <radialGradient id="glow"><stop offset="0" stop-color="{mix(BASE, LOVE, 0.5)}" stop-opacity="0.35"/><stop offset="0.3" stop-color="{mix(BASE, LOVE, 0.5)}" stop-opacity="0.2"/><stop offset="1" stop-color="{mix(BASE, LOVE, 0.5)}" stop-opacity="0"/></radialGradient>
